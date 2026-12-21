@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <title>MedBook — запис до лікаря</title>
+</head>
+<body>
+  <header>
+    <a href="{{ url_for('index') }}">MedBook</a> |
+    <a href="{{ url_for('search') }}?q=">Пошук</a> |
+    {% if user %}
+      <a href="{{ url_for('appointments') }}">Мої записи</a> |
+      <a href="{{ url_for('logout') }}">Вийти ({{ user['username'] }})</a>
+    {% else %}
+      <a href="{{ url_for('login') }}">Увійти</a>
+    {% endif %}
+  </header>
+  <hr>
+  {% block body %}{% endblock %}
+</body>
+</html>

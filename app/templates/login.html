@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% block body %}
+<h1>Вхід</h1>
+{% if error %}<p style="color:red">{{ error }}</p>{% endif %}
+<form method="post">
+  <p>Логін: <input name="username"></p>
+  <p>Пароль: <input name="password" type="password"></p>
+  <button type="submit">Увійти</button>
+</form>
+{% endblock %}

@@ -1,0 +1,9 @@
+# Інструменти аудиту та тестування (встановлюються у venv аудитора).
+flask==3.0.3
+requests
+pytest
+bandit==1.9.4
+semgrep==1.190.0
+pip-audit==2.10.1
+cyclonedx-bom==4.6.1
+argon2-cffi==23.1.0

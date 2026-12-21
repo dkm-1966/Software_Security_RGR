@@ -1,0 +1,6 @@
+{% extends "layout.html" %}
+{% block body %}
+<h1>Налаштування</h1>
+<p>Тема: {{ prefs.get('theme') }}</p>
+<p>Мова: {{ prefs.get('lang') }}</p>
+{% endblock %}

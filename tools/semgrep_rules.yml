@@ -1,0 +1,61 @@
+rules:
+  - id: medbook-sqli-string-format
+    languages: [python]
+    severity: ERROR
+    message: >
+      Текст SQL-запиту будується конкатенацією/форматуванням рядка з вхідними
+      даними (CWE-89). Використовуйте параметризовані запити (?, :name).
+    metadata:
+      cwe: "CWE-89"
+      owasp: "A03:2021-Injection"
+    patterns:
+      - pattern-either:
+          - pattern: $CONN.execute("..." % $X)
+          - pattern: $CONN.execute("..." + $X)
+
+  - id: medbook-render-template-string-tainted
+    languages: [python]
+    severity: ERROR
+    message: >
+      render_template_string з рядком, зібраним із вхідних даних (CWE-79/CWE-94).
+      Небезпечно: відбите XSS та SSTI. Рендеріть сталий шаблон і передавайте
+      дані як контекст.
+    metadata:
+      cwe: "CWE-79"
+      owasp: "A03:2021-Injection"
+    patterns:
+      - pattern: render_template_string("..." % $X)
+
+  - id: medbook-pickle-loads
+    languages: [python]
+    severity: ERROR
+    message: "pickle.loads з недовірених даних (CWE-502) — дозволяє RCE."
+    metadata: { cwe: "CWE-502", owasp: "A08:2021" }
+    patterns:
+      - pattern: pickle.loads(...)
+
+  - id: medbook-subprocess-shell-true
+    languages: [python]
+    severity: ERROR
+    message: "subprocess із shell=True та інтерпольованим вводом (CWE-78)."
+    metadata: { cwe: "CWE-78", owasp: "A03:2021-Injection" }
+    patterns:
+      - pattern: subprocess.$F(..., shell=True, ...)
+
+  - id: medbook-weak-hash
+    languages: [python]
+    severity: WARNING
+    message: "MD5/SHA-1 для паролів (CWE-916). Використайте Argon2id/bcrypt."
+    metadata: { cwe: "CWE-916" }
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.md5(...)
+          - pattern: hashlib.sha1(...)
+
+  - id: medbook-flask-debug-true
+    languages: [python]
+    severity: WARNING
+    message: "Flask debug=True (CWE-489) — інтерактивна консоль у рантаймі."
+    metadata: { cwe: "CWE-489" }
+    patterns:
+      - pattern: $APP.run(..., debug=True, ...)

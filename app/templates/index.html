@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+{% block body %}
+<h1>MedBook</h1>
+<p>Запис на прийом до лікаря. Навчальний стенд, усі дані синтетичні.</p>
+<h2>Лікарі</h2>
+<ul>
+{% for d in doctors %}
+  <li><strong>{{ d['full_name'] }}</strong> — {{ d['speciality'] }}<br>
+      <small>{{ d['bio'] }}</small></li>
+{% endfor %}
+</ul>
+{% endblock %}

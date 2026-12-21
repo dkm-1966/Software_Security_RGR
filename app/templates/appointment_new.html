@@ -1,0 +1,13 @@
+{% extends "layout.html" %}
+{% block body %}
+<h1>Новий запис</h1>
+<form method="post">
+  <p>Лікар:
+    <select name="doctor_id">
+    {% for d in doctors %}<option value="{{ d['id'] }}">{{ d['full_name'] }}</option>{% endfor %}
+    </select></p>
+  <p>Час: <input name="slot" placeholder="2026-12-25 10:00"></p>
+  <p>Причина: <input name="reason"></p>
+  <button type="submit">Записатися</button>
+</form>
+{% endblock %}
