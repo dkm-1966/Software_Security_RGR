@@ -4,3 +4,9 @@ __pycache__/
 bpz-venv/
 reports/**/*.tmp
 .env
+# LaTeX допоміжні
+docs/*.aux
+docs/*.log
+docs/*.toc
+docs/*.out
+*.log

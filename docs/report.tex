@@ -1,0 +1,542 @@
+\documentclass[14pt,a4paper]{extarticle}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setdefaultlanguage{ukrainian}
+\setotherlanguage{english}
+\setmainfont{Times New Roman}
+\setmonofont{Courier New}[Scale=0.9]
+\newfontfamily\cyrillicfont{Times New Roman}
+\newfontfamily\cyrillicfontsf{Times New Roman}
+\newfontfamily\cyrillicfonttt{Courier New}[Scale=0.9]
+\usepackage[left=25mm,right=10mm,top=20mm,bottom=20mm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{verbatim}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit,backgrounds}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlist{nosep,leftmargin=2em}
+
+
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.15}
+
+\title{Аудит захищеності вебсервісу запису на прийом до лікаря}
+\author{Кумеда Дмитрій Олександрович}
+\date{}
+
+\begin{document}
+
+% ----------------------- Титульний аркуш -----------------------
+\begin{titlepage}
+\centering
+{\large Національний технічний університет України\\
+«Київський політехнічний інститут імені Ігоря Сікорського»\par}
+\vspace{4pt}
+{\normalsize Факультет інформатики та обчислювальної техніки\\
+Кафедра інформатики та програмної інженерії\par}
+\vfill
+{\large\bfseries РОЗРАХУНКОВО-ГРАФІЧНА РОБОТА\par}
+\vspace{10pt}
+{\large з дисципліни «Безпека програмного забезпечення»\par}
+\vspace{20pt}
+{\Large\bfseries Аудит захищеності вебсервісу запису\\ на прийом до лікаря (MedBook)\par}
+\vspace{10pt}
+{\large Варіант 10 — Vulnerable Flask App; профіль: ін'єкції та XSS\par}
+\vfill
+\begin{flushright}
+\begin{minipage}{0.6\textwidth}
+Виконав: здобувач групи ІП-33\\
+Кумеда Дмитрій Олександрович\\[6pt]
+Перевірив: \rule{5cm}{0.4pt}
+\end{minipage}
+\end{flushright}
+\vfill
+{Київ — 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ----------------------- Вступ -----------------------
+\section*{Вступ}
+\addcontentsline{toc}{section}{Вступ}
+
+\textbf{Мета роботи} — пройти повний цикл аудиту захищеності програмного
+застосунку: від побудови моделі загроз до підтвердження вразливостей ручною
+перевіркою, їх усунення та документування.
+
+\textbf{Об'єкт аудиту} — навчальний вразливий вебсервіс запису на прийом до
+лікаря MedBook (Python / Flask + SQLite), розроблений і розгорнутий здобувачем
+як власна ізольована ціль відповідно до варіанта~10.
+
+\textbf{Обсяг і межі (scope).} Аудит охоплює вебзастосунок MedBook (маршрути
+автентифікації, пошуку, запису на прийом, налаштувань, адмін-експорту) та його
+залежності. Ціль розгорнуто у мережевому просторі (network namespace) без
+маршруту до зовнішньої мережі; взаємодія лише за адресою \texttt{127.0.0.1:8080}.
+Жодні сторонні системи не досліджувалися. Усі дані синтетичні.
+
+\textbf{Використані інструменти:} Bandit 1.9.4 та Semgrep 1.190 (SAST);
+pip-audit 2.10 і CycloneDX (SCA/SBOM); gitleaks 8.21 (сканування секретів);
+pytest (регресійні тести); власний критерій проходження \texttt{gate.py};
+калькулятор CVSS 3.1.
+
+\textbf{Правове застереження.} Робота має навчальний характер і виконується
+виключно над власною ізольованою ціллю. Застосування засобів аудиту до сторонніх
+систем без письмового дозволу неприпустиме (ст.~361–363-1 Кримінального кодексу
+України).
+
+% ----------------------- Розділ 1 -----------------------
+\section{Опис системи та модель загроз}
+
+\subsection{Опис системи та активи}
+MedBook надає пацієнтам можливість автентифікуватися, шукати лікарів і створювати
+записи на прийом; адміністратор має маршрут експорту. Зберігання — SQLite
+(таблиці \texttt{patients}, \texttt{doctors}, \texttt{appointments},
+\texttt{audit\_log}). Перелік активів наведено в таблиці~\ref{tab:assets}.
+
+\begin{table}[h]
+\caption{Активи системи та їх цінність}\label{tab:assets}
+\begin{tabularx}{\textwidth}{clYc}
+\toprule
+\# & Актив & Тип & К/Ц/Д \\
+\midrule
+A1 & Облікові записи й хеші паролів пацієнтів & дані & В/В/С \\
+A2 & Медичні записи на прийом (лікар, час, причина) & дані & В/В/С \\
+A3 & Сесія/автентифікаційний контекст & дані & В/В/С \\
+A4 & Журнал подій \texttt{audit\_log} & дані & С/В/С \\
+A5 & Секретний ключ застосунку (підпис сесій) & секрет & В/В/С \\
+A6 & Доступність сервісу запису & послуга & Н/С/В \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Діаграма потоків даних і межі довіри}
+На діаграмі (рис.~\ref{fig:dfd}) позначено дві межі довіри: TB1 — мережа
+«браузер~$\leftrightarrow$~сервер», TB2 — «сервер~$\leftrightarrow$~сховище».
+Саме потоки, що перетинають TB1 (HTTP-запити користувачів) і TB2 (SQL-запити),
+стають основними джерелами загроз.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[node distance=10mm and 16mm,
+  ext/.style={rectangle,rounded corners=8pt,draw,fill=black!8,align=center,font=\small},
+  proc/.style={rectangle,draw,align=center,font=\small},
+  store/.style={cylinder,shape border rotate=90,aspect=0.25,draw,align=center,font=\small},
+  fl/.style={-{Stealth},font=\scriptsize}]
+  \node[ext](patient){Пацієнт};
+  \node[ext,below=14mm of patient](admin){Адмін};
+  \node[proc,right=of patient](web){Вебсервер\\Flask};
+  \node[proc,below=10mm of web](app){Прикладна\\логіка};
+  \node[store,right=22mm of app](db){SQLite};
+  \node[store,above=10mm of db](audit){audit\_log};
+
+  \draw[fl](patient)--node[above]{HTTPS}(web);
+  \draw[fl](admin)-- node[below,sloped]{export}(web);
+  \draw[fl](web)--(app);
+  \draw[fl](app)--node[above]{SQL}(db);
+  \draw[fl](db)--node[below]{рядки}(app);
+  \draw[fl](app)--node[sloped,above]{події}(audit);
+  \draw[fl](web.north east)to[bend left=20]node[above,sloped]{відповідь+cookie}(patient.east);
+
+  \begin{scope}[on background layer]
+    \node[draw,dashed,inner sep=8pt,fit=(web)(app),label=above:{\scriptsize TB1}]{};
+    \node[draw,dashed,inner sep=8pt,fit=(db)(audit),label=above:{\scriptsize TB2}]{};
+  \end{scope}
+\end{tikzpicture}
+\caption{Діаграма потоків даних MedBook із межами довіри (джерело: \texttt{docs/dfd.mmd})}\label{fig:dfd}
+\end{figure}
+
+\subsection{Загрози за STRIDE}
+Застосовано методику STRIDE-per-element. Пріоритетній категорії варіанта~10 —
+\emph{відмова від авторства (Repudiation)} — приділено поглиблену увагу (найбільша
+група: T-04, T-05, T-06, T-11). Перелік — у таблиці~\ref{tab:stride} (14 загроз).
+
+\begin{longtable}{cl p{2.0cm} p{4.6cm} p{2.3cm}}
+\caption{Загрози за STRIDE}\label{tab:stride}\\
+\toprule
+\# & Елемент/потік & STRIDE & Загроза & Властивість \\
+\midrule
+\endfirsthead
+\toprule \# & Елемент/потік & STRIDE & Загроза & Властивість \\ \midrule
+\endhead
+\bottomrule
+\endfoot
+T-01 & логін (TB1) & Tampering & SQL-ін'єкція у вході (обхід автентифікації) & цілісність \\
+T-02 & пошук (TB1) & Info disclosure & SQL-ін'єкція вивантажує логіни/хеші & конфіденційність \\
+T-03 & вебсервер & Tampering & Відбите XSS: ввід у HTML без екранування & цілісність \\
+T-04 & appointments & Repudiation & Збережене XSS; дія/автор не фіксуються & неспростовність \\
+T-05 & audit\_log & Repudiation & Журнал не захищений від підміни & неспростовність \\
+T-06 & логін & Repudiation & Недостатній облік подій входу & неспростовність \\
+T-07 & cookie prefs (TB1) & Elevation & Десеріалізація pickle $\rightarrow$ RCE & авторизація \\
+T-08 & admin export (TB1) & Elevation & Ін'єкція команд ОС через format & авторизація \\
+T-09 & перегляд запису & Info disclosure & IDOR: доступ до чужого запису & конфіденційність \\
+T-10 & patients & Info disclosure & MD5 без солі $\rightarrow$ відновлення паролів & конфіденційність \\
+T-11 & застосунок & Repudiation & Витік SECRET\_KEY $\rightarrow$ підробка сесії & неспростовність \\
+T-12 & обробник 404 & Elevation & SSTI через шлях запиту & авторизація \\
+T-13 & застосунок & Info disclosure & debug=True відкриває консоль & конфіденційність \\
+T-14 & відповідь (TB1) & Denial of service & Немає обмежень вводу/запитів & доступність \\
+\end{longtable}
+
+\subsection{Оцінювання за CVSS}
+Базові оцінки (CVSS~3.1) обчислено калькулятором \texttt{tools/cvss.py}
+(таблиця~\ref{tab:cvss}). Високим ризиком вважається оцінка $\geq 7{,}0$.
+
+\begin{longtable}{clccc}
+\caption{Оцінювання загроз за CVSS 3.1}\label{tab:cvss}\\
+\toprule
+Загр. & Вектор CVSS:3.1 & Оцінка & Рівень & CWE \\
+\midrule
+\endfirsthead
+\toprule Загр. & Вектор & Оцінка & Рівень & CWE \\ \midrule
+\endhead
+\bottomrule
+\endfoot
+T-01 & AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H & 9.8 & критичний & CWE-89 \\
+T-02 & AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N & 7.5 & високий & CWE-89 \\
+T-03 & AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N & 6.1 & середній & CWE-79 \\
+T-04 & AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N & 5.4 & середній & CWE-79 \\
+T-07 & AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H & 9.8 & критичний & CWE-502 \\
+T-08 & AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H & 7.2 & високий & CWE-78 \\
+T-09 & AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N & 6.5 & середній & CWE-639 \\
+T-10 & AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N & 5.9 & середній & CWE-916 \\
+T-11 & AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N & 9.1 & критичний & CWE-798 \\
+T-12 & AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H & 9.8 & критичний & CWE-94 \\
+T-13 & AV:N/AC:H/PR:H/UI:N/S:U/C:H/I:H/A:H & 6.6 & середній & CWE-489 \\
+\end{longtable}
+
+Загрози високого ризику ($\geq 7{,}0$): T-01, T-02, T-07, T-08, T-11, T-12 — шість
+(за вимоги не менше трьох).
+
+\subsection{Дерево атак}
+Найкритичніша мета — повний контроль над даними пацієнтів:
+{\small\begin{verbatim}
+Мета: несанкціонований контроль над даними пацієнтів
+  OR
+  |- Обійти автентифікацію (T-01)
+  |    AND
+  |    |- Надіслати ' -- у полі username
+  |    \- Відсутня параметризація запиту входу
+  |- Виконати код на сервері
+  |    OR
+  |    |- pickle-cookie у /prefs (T-07)
+  |    \- SSTI через шлях у 404 (T-12)
+  \- Підробити сесію іншого користувача (T-11)
+       AND
+       |- Отримати SECRET_KEY із коду
+       \- Згенерувати підписаний cookie сесії
+\end{verbatim}}
+
+\subsection{Реєстр ризиків}
+\begin{longtable}{clp{5.2cm}c}
+\caption{Реєстр ризиків і рішення}\label{tab:risk}\\
+\toprule
+Загр. & Рішення & Контрзахід & Залишк. \\
+\midrule
+\endfirsthead
+\toprule Загр. & Рішення & Контрзахід & Залишк. \\ \midrule
+\endhead
+\bottomrule
+\endfoot
+T-01 & усунути & параметризація + Argon2 & низький \\
+T-02 & усунути & параметризований LIKE з ESCAPE & низький \\
+T-03 & усунути & сталі шаблони, автоекранування & низький \\
+T-04 & усунути & прибрано |safe & низький \\
+T-05 & зменшити & журнал на сервері; план: WORM, підпис & середній \\
+T-06 & зменшити & облік входів; план: кореляція IP/UA & середній \\
+T-07 & усунути & JSON замість pickle & низький \\
+T-08 & усунути & білий список, без shell & низький \\
+T-09 & усунути & перевірка власника запису & низький \\
+T-10 & усунути & Argon2id & низький \\
+T-11 & усунути & SECRET\_KEY з оточення & низький \\
+T-12 & усунути & сталий шаблон 404 & низький \\
+T-13 & усунути & debug=False & низький \\
+T-14 & прийняти & навчальний стенд; у проді rate limiting & прийнятний \\
+\end{longtable}
+
+% ----------------------- Розділ 2 -----------------------
+\section{Автоматизований аналіз захищеності}
+
+\subsection{Конфігурація інструментів}
+Конвеєр складається з трьох стадій (SAST, SCA, сканування секретів) і критерію
+проходження. Команди зведено у сценарії \texttt{scripts/audit.sh}:
+\begin{itemize}
+\item \textbf{SAST:} \texttt{bandit -r app}; \texttt{semgrep --config
+tools/semgrep\_rules.yml --config p/python app}. Файл \texttt{semgrep\_rules.yml}
+містить власні правила (SQLi, render\_template\_string, pickle, subprocess, MD5,
+debug) з прив'язкою до CWE.
+\item \textbf{SCA:} \texttt{pip-audit -r tools/audit\_target.txt --no-deps
+--disable-pip}; SBOM — \texttt{cyclonedx-py}. Оскільки реальна залежність
+застосунку (Flask~3.0.3) не є вразливою, SCA демонструється на навчальному
+переліку \texttt{audit\_target.txt} із закріпленими застарілими пакетами.
+\item \textbf{Секрети:} \texttt{gitleaks detect --no-git --config
+tools/gitleaks.toml} (стандартні правила + виключення артефактів).
+\item \textbf{Критерій (gate.py):} блокує складання, якщо є знахідки Bandit HIGH,
+Semgrep ERROR, вразлива залежність або секрет.
+\end{itemize}
+
+\subsection{Зведення знахідок (стан «до»)}
+Результати прогону по вразливому baseline (тег \texttt{v0-vulnerable}) наведено в
+таблиці~\ref{tab:before}.
+
+\begin{table}[h]
+\caption{Зведення знахідок, стан «до»}\label{tab:before}
+\centering
+\begin{tabular}{lcc}
+\toprule
+Інструмент & Знахідок & З них критичних \\
+\midrule
+Bandit (SAST) & 10 & 2 HIGH \\
+Semgrep (SAST) & 21 & 7 ERROR \\
+pip-audit (SCA) & 7 залежн. / 96 CVE & 7 залежн. \\
+gitleaks (секрети) & 1 & 1 \\
+\midrule
+Критерій \texttt{gate.py} & \multicolumn{2}{c}{ЗАБЛОКОВАНО (exit 1)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Тріаж}
+Усього нормалізовано 39 рядків знахідок (з урахуванням дублів між Bandit і
+Semgrep): істинних (TP) — 36, інформаційних (INFO) — 2, хибнопозитивних (FP) — 1.
+Повна таблиця — у \texttt{reports/triage.md} (додаток~Б). Ключові приклади тріажу:
+\begin{itemize}
+\item \textbf{TP} — \texttt{B608}/\texttt{tainted-sql-string} (SQLi у вході й пошуку),
+\texttt{B301}/\texttt{medbook-pickle-loads} (десеріалізація), \texttt{B201}
+(debug) — усі підтверджено ручною перевіркою (розділ~3).
+\item \textbf{INFO} — \texttt{B403}/\texttt{B404} (імпорт pickle/subprocess): самі
+по собі не експлуатовні, лише вказують на контекст; враховані як супутні.
+\item \textbf{FP} — \texttt{B110} (try/except/pass): дефект якості коду, не
+вразливість; свідомий відкат до типових налаштувань.
+\end{itemize}
+Важливо: збережене XSS (VULN-03, у шаблоні) та IDOR (VULN-06, логічний дефект) не
+виявляються статичним аналізом \texttt{.py}-коду — їх знайдено власним аналізом за
+профілем варіанта й підтверджено вручну. Це ілюструє обмеження SAST.
+
+% ----------------------- Розділ 3 -----------------------
+\section{Ручна перевірка та підтвердження вразливостей}
+
+Підтверджено сім вразливостей (за вимоги не менше п'яти). Докази зібрано скриптом
+\texttt{scripts/poc.py} у ізольованому середовищі; машинні докази —
+\texttt{reports/before/exploit\_evidence.json}.
+
+\subsection{VULN-01. SQL-ін'єкція у формі входу (CWE-89)}
+\textbf{CVSS:} 9.8 (критичний), \verb|AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H|.\\
+\textbf{Сценарій.} Текст запиту входу будувався форматуванням рядка. Введення у
+полі \texttt{username} значення \texttt{admin' -{}- } коментує перевірку пароля.
+{\small\begin{verbatim}
+POST /login   username = admin' --    password = wrong
+-> 302 Location: /appointments   (автентифіковано як admin)
+\end{verbatim}}
+Автентифікацію пройдено без знання пароля.
+
+\subsection{VULN-02a. SQL-ін'єкція у пошуку (CWE-89)}
+\textbf{CVSS:} 7.5 (високий), \verb|AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N|.\\
+\textbf{Сценарій.} Параметр \texttt{q} вставляється у \texttt{LIKE}. Запит з
+\texttt{UNION SELECT} вивантажує логіни й MD5-хеші паролів усіх пацієнтів.
+{\small\begin{verbatim}
+GET /search?q=zzz' UNION SELECT id,username,password,role FROM patients --
+-> <li>admin — aa2877d946805c9898c10a06357a0b08</li>
+   <li>olena — 3fc0a7acf087f549ac2b266baf94b8b1</li> ...
+\end{verbatim}}
+
+\subsection{VULN-02b. Відбите XSS у пошуку (CWE-79)}
+\textbf{CVSS:} 6.1 (середній), \verb|AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N|.\\
+\textbf{Сценарій.} Значення \texttt{q} потрапляє у \texttt{render\_template\_string}
+без екранування.
+{\small\begin{verbatim}
+GET /search?q=<script>alert(1337)</script>
+-> у відповіді присутній <script>alert(1337)</script> без екранування
+\end{verbatim}}
+
+\subsection{VULN-03. Збережене XSS у причині запису (CWE-79)}
+\textbf{CVSS:} 5.4 (середній), \verb|AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N|.\\
+\textbf{Сценарій.} Поле «причина» зберігається й рендериться з фільтром
+\texttt{|safe}. Створений запис \#4 містить активний скрипт, що виконується у всіх,
+хто відкриває запис.
+
+\subsection{VULN-04. Ін'єкція команд ОС у /admin/export (CWE-78)}
+\textbf{CVSS:} 7.2 (високий), \verb|AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H|.\\
+\textbf{Сценарій.} Параметр \texttt{format} передавався у \texttt{subprocess} з
+\texttt{shell=True}.
+{\small\begin{verbatim}
+GET /admin/export?format=csv; touch /tmp/medbook_cmdi_...
+-> побічний файл створено (команда ОС виконана)
+\end{verbatim}}
+У ланцюзі з VULN-01 (вхід як admin) атака не потребує адмін-пароля.
+
+\subsection{VULN-05. Небезпечна десеріалізація (CWE-502)}
+\textbf{CVSS:} 9.8 (критичний), \verb|AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H|.\\
+\textbf{Сценарій.} Cookie \texttt{prefs} десеріалізувався \texttt{pickle.loads}.
+Підроблений об'єкт із \texttt{\_\_reduce\_\_} виконує команду ОС при завантаженні.
+{\small\begin{verbatim}
+GET /prefs   Cookie: prefs=<base64(pickle payload)>
+-> побічний файл створено (RCE без автентифікації)
+\end{verbatim}}
+
+\subsection{VULN-06. IDOR — доступ до чужого запису (CWE-639)}
+\textbf{CVSS:} 6.5 (середній), \verb|AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N|.\\
+\textbf{Сценарій.} Маршрут \texttt{/appointment/<id>} не перевіряв власника.
+Пацієнт \texttt{olena} відкриває запис~\#3 іншого пацієнта:
+{\small\begin{verbatim}
+GET /appointment/3   (сесія olena)
+-> 200 OK: «Запис #3 ... Лікар: Наталія Савчук ...»
+\end{verbatim}}
+
+% ----------------------- Розділ 4 -----------------------
+\section{Усунення вразливостей і регресійне тестування}
+
+\subsection{Виправлення}
+Для кожної вразливості розроблено виправлення (коміт із тегом \texttt{v1-fixed});
+відповідність «вразливість~$\rightarrow$~виправлення~$\rightarrow$~тест» наведено в
+таблиці~\ref{tab:fix}.
+
+\begin{longtable}{lp{6.4cm}l}
+\caption{Виправлення та регресійні тести}\label{tab:fix}\\
+\toprule
+Vuln & Виправлення & Тест \\
+\midrule
+\endfirsthead
+\toprule Vuln & Виправлення & Тест \\ \midrule
+\endhead
+\bottomrule
+\endfoot
+VULN-01 & параметризований запит + \texttt{verify\_password} (Argon2) & \texttt{test\_sqli\_login\_rejected} \\
+VULN-02a & параметризований \texttt{LIKE ? ESCAPE} & \texttt{test\_sqli\_search\_no\_leak} \\
+VULN-02b & сталий шаблон \texttt{search.html}, автоекранування & \texttt{test\_reflected\_xss\_escaped} \\
+VULN-03 & прибрано \texttt{|safe} у \texttt{appointment.html} & \texttt{test\_stored\_xss\_escaped} \\
+VULN-04 & білий список \texttt{\{csv,json\}}, без shell & \texttt{test\_command\_injection\_blocked} \\
+VULN-05 & \texttt{json.loads} замість \texttt{pickle} + валідація & \texttt{test\_insecure\_deserialization\_blocked} \\
+VULN-06 & перевірка \texttt{patient\_id==user} або admin & \texttt{test\_idor\_blocked} \\
+VULN-07 & Argon2id (\texttt{hash\_password}) & \texttt{test\_password\_hash\_not\_md5} \\
+VULN-08 & \texttt{SECRET\_KEY} з оточення, токен прибрано & \texttt{test\_no\_hardcoded\_secret} \\
+VULN-09/10 & сталий шаблон 404; \texttt{debug=False} & \texttt{test\_debug\_disabled} \\
+\end{longtable}
+
+Кожен регресійний тест фіксує безпечну поведінку: він \emph{не проходить} на
+вразливому коді й \emph{проходить} після виправлення.
+
+\subsection{Повторний прогін: різниця «до/після»}
+Повний прогін інструментів і тестів до та після виправлень зведено в
+таблиці~\ref{tab:diff}.
+
+\begin{table}[h]
+\caption{Різниця «до/після»}\label{tab:diff}
+\centering
+\begin{tabular}{lcc}
+\toprule
+Показник & До (\texttt{v0-vulnerable}) & Після (\texttt{v1-fixed}) \\
+\midrule
+PoC (експлуатовано) & 7 / 7 & 0 / 7 \\
+Регресійні тести & 9 fail, 2 pass & 11 pass \\
+Bandit & 10 (2 HIGH) & 0 \\
+Semgrep & 21 (7 ERROR) & 0 \\
+pip-audit (SCA) & 7 залежн. / 96 CVE & 0 \\
+gitleaks (секрети) & 1 & 0 \\
+Критерій \texttt{gate.py} & ЗАБЛОКОВАНО & пройдено \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Для SCA залежності оновлено до версій без відомих CVE
+(\texttt{tools/audit\_target\_fixed.txt}); pip-audit після оновлення повідомляє
+«No known vulnerabilities found».
+
+% ----------------------- Розділ 5 -----------------------
+\section{Рекомендації та план усунення залишкових ризиків}
+
+Пріоритезований план (P1 — найвищий):
+\begin{enumerate}
+\item \textbf{(P1) Захист журналу подій (T-05).} Запровадити WORM-сховище або
+криптографічний підпис записів \texttt{audit\_log}, фіксувати IP/User-Agent і
+цілісність ланцюжка подій. Закриває пріоритетну для варіанта категорію Repudiation.
+\item \textbf{(P1) Керування секретами (T-11).} Винести \texttt{SECRET\_KEY} у
+секрет-менеджер, запровадити ротацію ключів і відкликання сесій.
+\item \textbf{(P2) Повнота обліку дій (T-06).} Додати неспростовний аудит
+створення/зміни записів на прийом (хто, коли, що), щоб унеможливити заперечення дії.
+\item \textbf{(P2) Контроль залежностей у CI.} Інтегрувати \texttt{gate.py} у
+GitHub Actions, щоб кожен коміт блокувався за появи вразливих залежностей або
+секретів; оновлювати бази OSV.
+\item \textbf{(P3) Стійкість до відмов (T-14).} Запровадити rate limiting і
+обмеження обсягу вводу; додати заголовки безпеки (CSP, HSTS) як поглиблений захист
+від XSS.
+\end{enumerate}
+
+Залишкові ризики: T-05 і T-06 знижено до середнього рівня (журнал ведеться лише на
+сервері, події входу обліковуються), повне усунення потребує заходів P1–P2 вище;
+T-14 свідомо прийнято для навчального стенда з одним користувачем.
+
+% ----------------------- Висновки -----------------------
+\section*{Висновки}
+\addcontentsline{toc}{section}{Висновки}
+
+У роботі пройдено повний цикл аудиту власної ізольованої цілі MedBook. Побудовано
+модель загроз (14 загроз STRIDE, шість — високого ризику за CVSS), проведено
+автоматизований аналіз трьома класами інструментів із тріажем 39 знахідок,
+підтверджено ручною перевіркою сім вразливостей із доказом експлуатованості, оцінкою
+CVSS та ідентифікатором CWE. Усі сім вразливостей усунено й закріплено
+регресійними тестами; повторний прогін показав різницю «до/після»: експлуатовність
+$7/7 \rightarrow 0/7$, знахідки SAST $31 \rightarrow 0$, SCA $96 \rightarrow 0$,
+секрети $1 \rightarrow 0$, критерій проходження — від «заблоковано» до «пройдено».
+
+Домінантними для сервісу запису до лікаря виявилися ін'єкції на межі TB1 і загрози
+неспростовності навколо журналу та сесій (пріоритет варіанта). Найбільший ефект за
+найменших витрат дали два наскрізні контрзаходи — суцільна параметризація запитів
+з автоекрануванням шаблонів і винесення секретів в оточення з переходом на Argon2,
+— що разом перекрили більшість критичних загроз.
+
+% ----------------------- Посилання -----------------------
+\section*{Перелік посилань}
+\addcontentsline{toc}{section}{Перелік посилань}
+\begin{enumerate}
+\item OWASP Top 10:2021. The Ten Most Critical Web Application Security Risks. URL: https://owasp.org/Top10/
+\item CWE — Common Weakness Enumeration / MITRE. URL: https://cwe.mitre.org/
+\item Common Vulnerability Scoring System v3.1: Specification / FIRST. URL: https://www.first.org/cvss/
+\item Shostack A. Threat Modeling: Designing for Security. Wiley, 2014.
+\item OWASP Cheat Sheet Series. URL: https://cheatsheetseries.owasp.org/
+\end{enumerate}
+
+% ----------------------- Додатки -----------------------
+\appendix
+\section{Конфігурації інструментів}
+Власні правила Semgrep — \texttt{tools/semgrep\_rules.yml}; критерій проходження —
+\texttt{tools/gate.py}; конфіг gitleaks — \texttt{tools/gitleaks.toml}; перелік
+залежностей SCA — \texttt{tools/audit\_target.txt} (вразливий) і
+\texttt{tools/audit\_target\_fixed.txt} (оновлений). Сценарії:
+\texttt{scripts/run\_isolated.sh} (ізольоване розгортання + PoC),
+\texttt{scripts/audit.sh} (конвеєр аудиту).
+
+\subsection*{Власні правила Semgrep (tools/semgrep\_rules.yml)}
+{\scriptsize\verbatiminput{../tools/semgrep_rules.yml}}
+
+\subsection*{Критерій проходження (tools/gate.py)}
+{\scriptsize\verbatiminput{../tools/gate.py}}
+
+\section{Повні звіти сканування та тріаж}
+Машинні звіти — у каталогах \texttt{reports/before/} і \texttt{reports/after/}
+(\texttt{bandit.json}, \texttt{semgrep.json}, \texttt{pip-audit.json},
+\texttt{sbom.json}, \texttt{gitleaks.json}, \texttt{pytest.txt},
+\texttt{exploit\_evidence.json}). Зведена таблиця тріажу — \texttt{reports/triage.md},
+\texttt{reports/findings.csv}.
+
+\section{Лістинги виправлень}
+Повні зміни — у коміті \texttt{v1-fixed} репозиторію (\texttt{git diff
+v0-vulnerable v1-fixed}). Нижче наведено повні тексти ключових модулів після
+виправлення (коментарі \texttt{[FIX VULN-NN]} позначають місце кожного виправлення).
+
+\subsection*{app/db.py (Argon2id)}
+{\scriptsize\verbatiminput{../app/db.py}}
+
+\subsection*{app/main.py (маршрути після виправлення)}
+{\scriptsize\verbatiminput{../app/main.py}}
+
+\subsection*{tests/test\_security.py (регресійні тести)}
+{\scriptsize\verbatiminput{../tests/test_security.py}}
+
+\end{document}

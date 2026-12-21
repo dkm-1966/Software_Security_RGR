@@ -1,0 +1,25 @@
+%% DFD MedBook — вебсервіс запису на прийом до лікаря (РГР, варіант 10)
+flowchart LR
+    patient([Пацієнт]):::ext
+    admin([Адміністратор]):::ext
+
+    subgraph TB1[Межа довіри 1: мережа «браузер ↔ сервер»]
+        web[Вебсервер Flask<br/>маршрутизація, сесії]
+        app[Прикладна логіка<br/>автентифікація, записи]
+    end
+
+    subgraph TB2[Межа довіри 2: сервер ↔ сховище]
+        db[(SQLite: patients,<br/>doctors, appointments)]
+        audit[(audit_log)]
+    end
+
+    patient -->|HTTPS: логін, пошук, запис| web
+    admin   -->|HTTPS: експорт| web
+    web -->|виклик| app
+    app -->|SQL-запит| db
+    db  -->|рядки даних| app
+    app -->|запис подій| audit
+    app -->|HTML-відповідь| web
+    web -->|відповідь + cookie| patient
+
+    classDef ext fill:#eee,stroke:#333;
