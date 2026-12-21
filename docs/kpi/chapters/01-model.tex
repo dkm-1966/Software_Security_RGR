@@ -1,0 +1,147 @@
+\section{Опис системи та модель загроз}
+
+\subsection{Опис системи та активи}
+MedBook надає пацієнтам можливість автентифікуватися, шукати лікарів і створювати
+записи на прийом; адміністратор має маршрут експорту. Користувачі -- пацієнти та
+адміністратор; зовнішніх служб немає. Зберігання -- SQLite (таблиці
+\texttt{patients}, \texttt{doctors}, \texttt{appointments}, \texttt{audit\_log}).
+Перелік активів та їх цінність за властивостями конфіденційності, цілісності й
+доступності (К/Ц/Д) наведено в таблиці~\ref{tab:assets}.
+
+\begin{kpitable}{|c|L{7.2cm}|L{2.4cm}|c|}{Активи системи та їх цінність\label{tab:assets}}{\textbf{№} & \textbf{Актив} & \textbf{Тип} & \textbf{К/Ц/Д}}
+A1 & Облікові записи й хеші паролів пацієнтів & дані & В/В/С \\
+A2 & Медичні записи на прийом (лікар, час, причина) & дані & В/В/С \\
+A3 & Сесія та автентифікаційний контекст & дані & В/В/С \\
+A4 & Журнал подій \texttt{audit\_log} & дані & С/В/С \\
+A5 & Секретний ключ застосунку (підпис сесій) & секрет & В/В/С \\
+A6 & Доступність сервісу запису & послуга & Н/С/В \\
+\end{kpitable}
+
+\subsection{Діаграма потоків даних і межі довіри}
+На діаграмі (рисунок~\ref{fig:dfd}) позначено дві межі довіри: TB1 -- мережа
+«браузер–сервер», TB2 -- «сервер–сховище». Потоки, що перетинають TB1
+(HTTP-запити користувачів) і TB2 (SQL-запити), є основними джерелами загроз.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=9mm and 15mm,
+  ext/.style={rectangle,rounded corners=7pt,draw,fill=black!8,align=center,font=\footnotesize},
+  proc/.style={rectangle,draw,align=center,font=\footnotesize},
+  store/.style={cylinder,shape border rotate=90,aspect=0.25,draw,align=center,font=\footnotesize},
+  fl/.style={-{Stealth},font=\scriptsize}]
+  \node[ext](patient){Пацієнт};
+  \node[ext,below=14mm of patient](admin){Адмін};
+  \node[proc,right=of patient](web){Вебсервер\\Flask};
+  \node[proc,below=9mm of web](app){Прикладна\\логіка};
+  \node[store,right=20mm of app](db){SQLite};
+  \node[store,above=9mm of db](audit){audit\_log};
+  \draw[fl](patient)--node[above]{HTTPS}(web);
+  \draw[fl](admin)--node[below,sloped]{export}(web);
+  \draw[fl](web)--(app);
+  \draw[fl](app)--node[above]{SQL}(db);
+  \draw[fl](db)--node[below]{рядки}(app);
+  \draw[fl](app)--node[sloped,above]{події}(audit);
+  \draw[fl](web.north east)to[bend left=18]node[above,sloped]{відповідь+cookie}(patient.east);
+  \begin{scope}[on background layer]
+    \node[draw,dashed,inner sep=7pt,fit=(web)(app),label=above:{\scriptsize TB1}]{};
+    \node[draw,dashed,inner sep=7pt,fit=(db)(audit),label=above:{\scriptsize TB2}]{};
+  \end{scope}
+\end{tikzpicture}
+\caption{Діаграма потоків даних MedBook із межами довіри}\label{fig:dfd}
+\end{figure}
+
+\subsection{Загрози за методикою STRIDE}
+Застосовано STRIDE-per-element. Пріоритетній категорії варіанта~10 -- відмова від
+авторства (Repudiation) -- приділено поглиблену увагу: це найбільша група загроз
+(T-04, T-05, T-06, T-11). Перелік із 14 загроз наведено в таблиці~\ref{tab:stride}.
+
+{\singlespacing\footnotesize
+\begin{kpitable}{|c|L{2.4cm}|L{2.1cm}|L{4.6cm}|L{2.4cm}|}{Загрози за STRIDE\label{tab:stride}}{\textbf{№} & \textbf{Елемент} & \textbf{STRIDE} & \textbf{Загроза} & \textbf{Властивість}}
+T-01 & логін (TB1) & Tampering & SQL-ін'єкція у вході (обхід автентифікації) & цілісність \\
+T-02 & пошук (TB1) & Info disclosure & SQL-ін'єкція вивантажує логіни/хеші & конфіденційність \\
+T-03 & вебсервер & Tampering & Відбите XSS: ввід у HTML без екранування & цілісність \\
+T-04 & appointments & Repudiation & Збережене XSS; дія/автор не фіксуються & неспростовність \\
+T-05 & \texttt{audit\_log} & Repudiation & Журнал не захищений від підміни & неспростовність \\
+T-06 & логін & Repudiation & Недостатній облік подій входу & неспростовність \\
+T-07 & cookie prefs (TB1) & Elevation & Десеріалізація pickle $\rightarrow$ RCE & авторизація \\
+T-08 & admin export (TB1) & Elevation & Ін'єкція команд ОС через format & авторизація \\
+T-09 & перегляд запису & Info disclosure & IDOR: доступ до чужого запису & конфіденційність \\
+T-10 & patients & Info disclosure & MD5 без солі $\rightarrow$ відновлення паролів & конфіденційність \\
+T-11 & застосунок & Repudiation & Витік ключа $\rightarrow$ підробка сесії & неспростовність \\
+T-12 & обробник 404 & Elevation & SSTI через шлях запиту & авторизація \\
+T-13 & застосунок & Info disclosure & debug=True відкриває консоль & конфіденційність \\
+T-14 & відповідь (TB1) & Denial of service & Немає обмежень вводу/запитів & доступність \\
+\end{kpitable}
+}
+
+\subsection{Кількісне оцінювання за CVSS}
+Базові оцінки CVSS~3.1~\cite{cvss31} обчислено калькулятором \texttt{tools/cvss.py}
+(таблиця~\ref{tab:cvss}). Високим ризиком вважається оцінка не нижче 7,0.
+
+{\singlespacing\footnotesize
+\begin{kpitable}{|c|L{6.6cm}|c|c|c|}{Оцінювання загроз за CVSS~3.1\label{tab:cvss}}{\textbf{Загр.} & \textbf{Вектор CVSS:3.1} & \textbf{Оцінка} & \textbf{Рівень} & \textbf{CWE}}
+T-01 & AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H & 9,8 & критичний & CWE-89 \\
+T-02 & AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N & 7,5 & високий & CWE-89 \\
+T-03 & AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N & 6,1 & середній & CWE-79 \\
+T-04 & AV:N/AC:L/PR:L/UI:R/S:C/C:L/I:L/A:N & 5,4 & середній & CWE-79 \\
+T-07 & AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H & 9,8 & критичний & CWE-502 \\
+T-08 & AV:N/AC:L/PR:H/UI:N/S:U/C:H/I:H/A:H & 7,2 & високий & CWE-78 \\
+T-09 & AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:N/A:N & 6,5 & середній & CWE-639 \\
+T-10 & AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:N/A:N & 5,9 & середній & CWE-916 \\
+T-11 & AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N & 9,1 & критичний & CWE-798 \\
+T-12 & AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H & 9,8 & критичний & CWE-94 \\
+T-13 & AV:N/AC:H/PR:H/UI:N/S:U/C:H/I:H/A:H & 6,6 & середній & CWE-489 \\
+\end{kpitable}
+}
+
+Загрози високого ризику ($\geq 7{,}0$): T-01, T-02, T-07, T-08, T-11, T-12 -- шість
+(за вимоги не менше трьох).
+
+\subsection{Дерево атак}
+Найкритичніша мета -- повний контроль над даними пацієнтів:
+{\small\begin{verbatim}
+Мета: несанкціонований контроль над даними пацієнтів
+  OR
+  |- Обійти автентифікацію (T-01)
+  |    AND
+  |    |- Надіслати ' -- у полі username
+  |    \- Відсутня параметризація запиту входу
+  |- Виконати код на сервері
+  |    OR
+  |    |- pickle-cookie у /prefs (T-07)
+  |    \- SSTI через шлях у 404 (T-12)
+  \- Підробити сесію іншого користувача (T-11)
+       AND
+       |- Отримати ключ підпису із коду
+       \- Згенерувати підписаний cookie сесії
+\end{verbatim}}
+
+\subsection{Реєстр ризиків}
+Для кожної загрози обрано стратегію оброблення (таблиця~\ref{tab:risk}).
+
+{\singlespacing\footnotesize
+\begin{kpitable}{|c|c|L{6.4cm}|c|}{Реєстр ризиків і рішення\label{tab:risk}}{\textbf{Загр.} & \textbf{Рішення} & \textbf{Контрзахід} & \textbf{Залишк.}}
+T-01 & усунути & параметризація запитів + Argon2 & низький \\
+T-02 & усунути & параметризований LIKE з ESCAPE & низький \\
+T-03 & усунути & сталі шаблони, автоекранування Jinja2 & низький \\
+T-04 & усунути & вивід без фільтра |safe & низький \\
+T-05 & зменшити & журнал на сервері; план: WORM, підпис записів & середній \\
+T-06 & зменшити & облік входів; план: кореляція IP/UA & середній \\
+T-07 & усунути & JSON замість pickle, валідація полів & низький \\
+T-08 & усунути & білий список форматів, без shell & низький \\
+T-09 & усунути & перевірка власника запису & низький \\
+T-10 & усунути & Argon2id & низький \\
+T-11 & усунути & ключ підпису з оточення & низький \\
+T-12 & усунути & сталий шаблон 404, екранування & низький \\
+T-13 & усунути & debug=False за замовчуванням & низький \\
+T-14 & прийняти & навчальний стенд; у проді -- rate limiting & прийнятний \\
+\end{kpitable}
+}
+
+\subsection{Висновки до розділу}
+Побудовано модель загроз сервісу: визначено шість активів, діаграму потоків даних
+із двома межами довіри та 14 загроз за STRIDE. Домінують ін'єкції на межі TB1 і
+загрози неспростовності навколо журналу та сесій, що відповідає пріоритетній
+категорії варіанта. За CVSS шість загроз мають високий ризик, з них чотири --
+критичні. Реєстр ризиків фіксує рішення для кожної загрози; переважна стратегія --
+усунення.

@@ -10,3 +10,6 @@ docs/*.log
 docs/*.toc
 docs/*.out
 *.log
+
+# LaTeX build artifacts
+docs/kpi/build/

@@ -1,0 +1,50 @@
+\documentclass[coursework]{kpi-thesis}
+\usepackage{kpi-thesis-titles}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit,backgrounds}
+\usepackage{verbatim}
+
+\kpisetup{bibliography=biblatex, bib-resource=sources.bib}
+\kpiset{
+  title      = {Аудит захищеності вебсервісу запису на прийом до лікаря},
+  discipline = {Безпека програмного забезпечення},
+  group      = {ІП-33},
+  course     = {IV},
+  gender     = {m},
+  student    = {Кумеда Дмитрій Олександрович},
+  advisor    = {Соколовський Владислав Володимирович},
+  year       = {2026},
+}
+
+\begin{document}
+\kpiCourseworkTitle
+\mainmatter
+\tableofcontents
+
+\input{chapters/00-intro}
+\input{chapters/01-model}
+\input{chapters/02-automated}
+\input{chapters/03-manual}
+\input{chapters/04-remediation}
+\input{chapters/05-recommendations}
+\input{chapters/99-conclusions}
+
+\printbibliography
+
+\appendices
+
+\appendix{Конфігурації інструментів}
+Власні правила Semgrep (\texttt{tools/semgrep\_rules.yml}):
+{\scriptsize\verbatiminput{../../tools/semgrep_rules.yml}}
+Критерій проходження (\texttt{tools/gate.py}):
+{\scriptsize\verbatiminput{../../tools/gate.py}}
+
+\appendix{Лістинги виправлень}
+Шар даних із Argon2id (\texttt{app/db.py}):
+{\scriptsize\verbatiminput{../../app/db.py}}
+Маршрути після виправлення (\texttt{app/main.py}):
+{\scriptsize\verbatiminput{../../app/main.py}}
+Регресійні тести (\texttt{tests/test\_security.py}):
+{\scriptsize\verbatiminput{../../tests/test_security.py}}
+
+\end{document}
