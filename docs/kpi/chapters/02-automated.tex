@@ -8,8 +8,8 @@
 (ін'єкції, \texttt{render\_template\_string}, \texttt{pickle},
 \texttt{subprocess} з \texttt{shell=True}, MD5, режим debug). SCA виконує
 pip-audit за базою вразливостей PyPI/OSV; окремо формується SBOM у форматі
-CycloneDX. Секрети шукає gitleaks. Повні тексти конфігурацій наведено в
-додатку~А.
+CycloneDX. Секрети шукає gitleaks. Повні тексти конфігурацій та правил
+розміщено у репозиторії роботи.
 
 Увесь конвеєр зведено до критерію проходження \texttt{gate.py}, який блокує
 складання за наявності хоча б однієї знахідки Bandit рівня HIGH, правила Semgrep

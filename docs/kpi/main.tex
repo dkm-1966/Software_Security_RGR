@@ -1,23 +1,41 @@
 \documentclass[coursework]{kpi-thesis}
-\usepackage{kpi-thesis-titles}
 \usepackage{tikz}
 \usetikzlibrary{shapes.geometric,arrows.meta,positioning,fit,backgrounds}
-\usepackage{verbatim}
 
 \kpisetup{bibliography=biblatex, bib-resource=sources.bib}
-\kpiset{
-  title      = {Аудит захищеності вебсервісу запису на прийом до лікаря},
-  discipline = {Безпека програмного забезпечення},
-  group      = {ІП-33},
-  course     = {IV},
-  gender     = {m},
-  student    = {Кумеда Дмитрій Олександрович},
-  advisor    = {Соколовський Владислав Володимирович},
-  year       = {2026},
-}
 
 \begin{document}
-\kpiCourseworkTitle
+
+% --- Титульний аркуш РГР ---
+\begin{titlepage}
+\centering
+\normalsize
+Міністерство освіти і науки України\\
+Національний технічний університет України\\
+«Київський політехнічний інститут імені Ігоря Сікорського»\\[0.3cm]
+Факультет інформатики та обчислювальної техніки\\
+Кафедра інформатики та програмної інженерії
+
+\vfill
+{\large\bfseries РОЗРАХУНКОВО-ГРАФІЧНА РОБОТА}\\[0.4cm]
+з дисципліни «Безпека програмного забезпечення»\\[0.2cm]
+на тему: \textbf{«Аудит захищеності програмного застосунку»}\\[0.3cm]
+Варіант~10
+\vfill
+
+\hfill\begin{minipage}{0.52\textwidth}
+\raggedright
+Виконав:\\
+студент IV курсу, групи ІП-33\\
+Кумеда Дмитрій Олександрович\\[0.5cm]
+Перевірив:\\
+Соколовський Владислав Володимирович
+\end{minipage}
+
+\vfill
+Київ -- 2026
+\end{titlepage}
+
 \mainmatter
 \tableofcontents
 
@@ -30,21 +48,5 @@
 \input{chapters/99-conclusions}
 
 \printbibliography
-
-\appendices
-
-\appendix{Конфігурації інструментів}
-Власні правила Semgrep (\texttt{tools/semgrep\_rules.yml}):
-{\scriptsize\verbatiminput{../../tools/semgrep_rules.yml}}
-Критерій проходження (\texttt{tools/gate.py}):
-{\scriptsize\verbatiminput{../../tools/gate.py}}
-
-\appendix{Лістинги виправлень}
-Шар даних із Argon2id (\texttt{app/db.py}):
-{\scriptsize\verbatiminput{../../app/db.py}}
-Маршрути після виправлення (\texttt{app/main.py}):
-{\scriptsize\verbatiminput{../../app/main.py}}
-Регресійні тести (\texttt{tests/test\_security.py}):
-{\scriptsize\verbatiminput{../../tests/test_security.py}}
 
 \end{document}
