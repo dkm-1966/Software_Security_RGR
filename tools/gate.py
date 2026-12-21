@@ -35,16 +35,19 @@ def semgrep_errors(report):
                if r.get("extra", {}).get("severity") == "ERROR")
 
 
-def pip_audit_max_cvss(report):
+def pip_audit_vuln_count(report):
+    """Кількість залежностей із відомими вразливостями за звітом pip-audit."""
     if not report:
-        return 0.0
-    best = 0.0
+        return 0, 0
     deps = report.get("dependencies", report) if isinstance(report, dict) else report
+    vuln_deps = 0
+    total = 0
     for dep in deps:
-        for v in dep.get("vulns", []):
-            for key in ("cvss", "severity"):
-                pass
-    return best
+        vs = dep.get("vulns", [])
+        if vs:
+            vuln_deps += 1
+            total += len(vs)
+    return vuln_deps, total
 
 
 def gitleaks_count(report):
@@ -72,6 +75,13 @@ def main():
     print("Semgrep ERROR:", errs)
     if errs > 0:
         print("::error::Quality gate: знахідки Semgrep рівня ERROR")
+        blocked = True
+
+    audit = load(p("pip-audit.json"))
+    vuln_deps, total_vulns = pip_audit_vuln_count(audit)
+    print(f"SCA (pip-audit): вразливих залежностей {vuln_deps}, записів {total_vulns}")
+    if vuln_deps > 0:
+        print("::error::Quality gate: вразливі сторонні залежності (SCA)")
         blocked = True
 
     gl = load(p("gitleaks.json"))

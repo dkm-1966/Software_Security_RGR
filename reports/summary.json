@@ -1,0 +1,20 @@
+{
+  "before": {
+    "bandit": 10,
+    "bandit_high": 2,
+    "semgrep": 21,
+    "semgrep_err": 7,
+    "sca_deps": 7,
+    "sca_vulns": 96,
+    "secrets": 1
+  },
+  "after": {
+    "bandit": 0,
+    "bandit_high": 0,
+    "semgrep": 0,
+    "semgrep_err": 0,
+    "sca_deps": 0,
+    "sca_vulns": 0,
+    "secrets": 0
+  }
+}

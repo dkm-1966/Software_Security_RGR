@@ -20,10 +20,10 @@ echo "[netns] зовнішня мережа недоступна:"
 curl -m 2 -sI http://1.1.1.1 >/dev/null 2>&1 && echo "  УВАГА: є вихід у мережу" || echo "  OK: виходу немає"
 
 cd "$HERE"
-MEDBOOK_DB="$HERE/app/medbook.db" APP_PORT=8080 "$PY" -m app.main >reports/server.log 2>&1 &
+MEDBOOK_DB="$HERE/app/medbook.db" "$PY" -c "from app import create_app; create_app().run(host='127.0.0.1', port=8080, debug=False, use_reloader=False)" >reports/server.log 2>&1 &
 SRV=\$!
 sleep 2
-TARGET=http://127.0.0.1:8080 EVIDENCE_OUT="$HERE/reports/exploit_evidence.json" "$PY" scripts/poc.py
+TARGET=http://127.0.0.1:8080 EVIDENCE_OUT="${EVIDENCE_OUT:-$HERE/reports/exploit_evidence.json}" "$PY" scripts/poc.py
 RC=\$?
 kill \$SRV 2>/dev/null
 exit \$RC

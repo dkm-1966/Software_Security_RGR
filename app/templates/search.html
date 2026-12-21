@@ -1,0 +1,10 @@
+{% extends "layout.html" %}
+{% block body %}
+<h2>Результати пошуку</h2>
+<p>Ви шукали: {{ q }}</p>
+<ul>
+{% for d in doctors %}
+  <li>{{ d['full_name'] }} — {{ d['speciality'] }}</li>
+{% endfor %}
+</ul>
+{% endblock %}

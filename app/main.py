@@ -1,27 +1,30 @@
 """MedBook — вебсервіс запису на прийом до лікаря.
 
-НАВЧАЛЬНА ВРАЗЛИВА ЦІЛЬ (РГР, варіант 10: ін'єкції та XSS).
-Запускати лише в ізольованому середовищі (127.0.0.1, без маршруту назовні).
-
-Кожна навмисна вразливість позначена коментарем [VULN-NN] з ідентифікатором CWE,
-щоб її було видно у звіті та в діффі виправлення.
+Виправлена версія (РГР, варіант 10). Кожне виправлення позначено [FIX VULN-NN]
+з ідентифікатором CWE та відповідає регресійному тесту в tests/test_security.py.
 """
 import os
-import pickle
+import json
 import base64
-import subprocess
+import secrets
 import datetime
 
 from flask import (
     Flask, request, redirect, url_for, make_response,
-    render_template, render_template_string, session, abort,
+    render_template, session, abort,
 )
+from markupsafe import escape
 
 from . import db
 
-# [VULN-08] CWE-798: секрети зашиті у код (їх виявляє сканер секретів gitleaks).
-SECRET_KEY = "medbook-super-secret-key-2026"  # ТЕСТОВИЙ КЛЮЧ — не використовувати поза стендом
-BACKUP_API_TOKEN = "ghp_examplea1b2c3d4e5f6g7h8i9j0K1L2M3N4O5P6"  # ТЕСТОВИЙ КЛЮЧ
+
+def _load_secret_key() -> str:
+    # [FIX VULN-08] CWE-798: ключ береться з оточення, у коді секретів немає.
+    key = os.environ.get("MEDBOOK_SECRET_KEY")
+    if not key:
+        # ефемерний ключ для локального запуску (у проді задається через env)
+        key = secrets.token_hex(32)
+    return key
 
 
 def current_user():
@@ -38,7 +41,7 @@ def log_action(actor: str, action: str):
     conn = db.get_conn()
     conn.execute(
         "INSERT INTO audit_log(ts,actor,action) VALUES(?,?,?)",
-        (datetime.datetime.utcnow().isoformat(), actor, action),
+        (datetime.datetime.now(datetime.timezone.utc).isoformat(), actor, action),
     )
     conn.commit()
     conn.close()
@@ -46,7 +49,7 @@ def log_action(actor: str, action: str):
 
 def create_app():
     app = Flask(__name__)
-    app.secret_key = SECRET_KEY
+    app.secret_key = _load_secret_key()
     db.init_db()
 
     @app.route("/")
@@ -63,22 +66,16 @@ def create_app():
             username = request.form.get("username", "")
             password = request.form.get("password", "")
             conn = db.get_conn()
-            # [VULN-01] CWE-89: SQL-ін'єкція — конкатенація вводу в текст запиту.
-            query = (
-                "SELECT * FROM patients WHERE username = '%s' AND password = '%s'"
-                % (username, db.weak_hash(password))
-            )
-            try:
-                row = conn.execute(query).fetchone()
-            except Exception as exc:  # помилка БД віддається користувачу (інфо-витік)
-                conn.close()
-                return render_template("login.html", error="DB error: %s" % exc)
+            # [FIX VULN-01] CWE-89: параметризований запит + перевірка Argon2.
+            row = conn.execute(
+                "SELECT * FROM patients WHERE username = ?", (username,)
+            ).fetchone()
             conn.close()
-            if row:
+            if row and db.verify_password(row["password"], password):
                 session["uid"] = row["id"]
                 log_action(username, "login-success")
                 return redirect(url_for("appointments"))
-            error = "Невірний логін або пароль"
+            error = "Невірний логін або пароль"  # узагальнене повідомлення
             log_action(username, "login-failed")
         return render_template("login.html", error=error)
 
@@ -91,30 +88,17 @@ def create_app():
     def search():
         q = request.args.get("q", "")
         conn = db.get_conn()
-        # [VULN-02a] CWE-89: SQL-ін'єкція у пошуку лікарів.
-        sql = (
-            "SELECT * FROM doctors WHERE full_name LIKE '%%%s%%' "
-            "OR speciality LIKE '%%%s%%'" % (q, q)
-        )
-        try:
-            doctors = conn.execute(sql).fetchall()
-        except Exception as exc:
-            doctors = []
+        # [FIX VULN-02a] CWE-89: параметризований LIKE з екрануванням шаблону.
+        like = "%" + q.replace("%", r"\%").replace("_", r"\_") + "%"
+        doctors = conn.execute(
+            "SELECT * FROM doctors WHERE full_name LIKE ? ESCAPE '\\' "
+            "OR speciality LIKE ? ESCAPE '\\'",
+            (like, like),
+        ).fetchall()
         conn.close()
-        # [VULN-02b] CWE-79: відбите XSS — ввід вставляється у HTML без екранування.
-        page = """
-        {%% extends "layout.html" %%}
-        {%% block body %%}
-        <h2>Результати пошуку</h2>
-        <p>Ви шукали: %s</p>
-        <ul>
-        {%% for d in doctors %%}
-          <li>{{ d['full_name'] }} — {{ d['speciality'] }}</li>
-        {%% endfor %%}
-        </ul>
-        {%% endblock %%}
-        """ % q
-        return render_template_string(page, doctors=doctors, user=current_user())
+        # [FIX VULN-02b] CWE-79: сталий шаблон, q передається як контекст
+        # і автоматично екранується Jinja2 (без render_template_string).
+        return render_template("search.html", q=q, doctors=doctors, user=current_user())
 
     @app.route("/appointments")
     def appointments():
@@ -136,7 +120,6 @@ def create_app():
         if not user:
             return redirect(url_for("login"))
         conn = db.get_conn()
-        # [VULN-06] CWE-639: IDOR — немає перевірки, що запис належить користувачу.
         row = conn.execute(
             "SELECT a.*, d.full_name AS doctor FROM appointments a "
             "JOIN doctors d ON d.id=a.doctor_id WHERE a.id=?",
@@ -145,6 +128,9 @@ def create_app():
         conn.close()
         if not row:
             abort(404)
+        # [FIX VULN-06] CWE-639: доступ лише власнику запису або адміну.
+        if row["patient_id"] != user["id"] and user["role"] != "admin":
+            abort(403)
         return render_template("appointment.html", a=row, user=user)
 
     @app.route("/appointment/new", methods=["GET", "POST"])
@@ -157,8 +143,8 @@ def create_app():
             doctor_id = request.form.get("doctor_id", "1")
             slot = request.form.get("slot", "")
             reason = request.form.get("reason", "")
-            # [VULN-03] CWE-79: збережене XSS — причина зберігається «як є»
-            # і далі рендериться без екранування у шаблоні appointment.html.
+            # [FIX VULN-03] CWE-79: причина зберігається як є, але рендериться
+            # з екрануванням (шаблон більше не використовує |safe).
             conn.execute(
                 "INSERT INTO appointments(patient_id,doctor_id,slot,reason) "
                 "VALUES(?,?,?,?)",
@@ -173,18 +159,22 @@ def create_app():
 
     @app.route("/prefs")
     def prefs():
-        # [VULN-05] CWE-502: небезпечна десеріалізація pickle з cookie.
+        # [FIX VULN-05] CWE-502: налаштування читаються як JSON, а не pickle.
         raw = request.cookies.get("prefs")
         prefs = {"theme": "light", "lang": "uk"}
         if raw:
             try:
-                prefs = pickle.loads(base64.b64decode(raw))
-            except Exception:
+                data = json.loads(base64.b64decode(raw).decode("utf-8"))
+                if isinstance(data, dict):
+                    prefs["theme"] = str(data.get("theme", prefs["theme"]))[:32]
+                    prefs["lang"] = str(data.get("lang", prefs["lang"]))[:8]
+            except (ValueError, TypeError):
                 pass
-        resp = make_response(
+        return make_response(
             render_template("prefs.html", prefs=prefs, user=current_user())
         )
-        return resp
+
+    ALLOWED_FORMATS = {"csv", "json"}
 
     @app.route("/admin/export")
     def admin_export():
@@ -192,20 +182,25 @@ def create_app():
         if not user or user["role"] != "admin":
             abort(403)
         fmt = request.args.get("format", "csv")
-        # [VULN-04] CWE-78: ін'єкція команд ОС — ввід потрапляє у shell.
-        cmd = "echo export complete: %s" % fmt
-        out = subprocess.check_output(cmd, shell=True)  # nosec intentional
-        return "<pre>%s</pre>" % out.decode("utf-8", "replace")
+        # [FIX VULN-04] CWE-78: білий список замість shell; команди ОС не викликаються.
+        if fmt not in ALLOWED_FORMATS:
+            abort(400)
+        return render_template("export.html", fmt=fmt, user=user)
 
     @app.errorhandler(404)
     def not_found(e):
-        # [VULN-09] CWE-94: SSTI — URL вставляється у шаблон, що виконується.
-        tpl = "<h1>404</h1><p>Сторінку %s не знайдено</p>" % request.path
-        return render_template_string(tpl), 404
+        # [FIX VULN-09] CWE-94: сталий шаблон, шлях екранується як контекст.
+        return render_template("404.html", path=escape(request.path)), 404
+
+    @app.errorhandler(403)
+    def forbidden(e):
+        return render_template("404.html", path="доступ заборонено"), 403
 
     return app
 
 
 if __name__ == "__main__":
-    # [VULN-10] CWE-489: debug=True у боєздатному запуску (інтерактивна консоль).
-    create_app().run(host="127.0.0.1", port=8080, debug=True)
+    # [FIX VULN-10] CWE-489: debug вимкнено за замовчуванням (вмикається лише
+    # явно через MEDBOOK_DEBUG=1 у локальному середовищі).
+    debug = os.environ.get("MEDBOOK_DEBUG") == "1"
+    create_app().run(host="127.0.0.1", port=8080, debug=debug)

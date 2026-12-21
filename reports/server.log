@@ -1,0 +1,19 @@
+ * Serving Flask app 'app.main'
+ * Debug mode: off
+WARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.
+ * Running on http://127.0.0.1:8080
+Press CTRL+C to quit
+127.0.0.1 - - [21/Dec/2026 13:24:39] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "POST /login HTTP/1.1" 200 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "GET /appointments HTTP/1.1" 302 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "GET /search?q=zzz'+UNION+SELECT+id,+username,+password,+role+FROM+patients+--+ HTTP/1.1" 200 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "GET /search?q=<script>alert(1337)</script> HTTP/1.1" 200 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "POST /appointment/new HTTP/1.1" 302 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "GET /appointments HTTP/1.1" 302 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "GET /appointment/3 HTTP/1.1" 302 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "GET /login HTTP/1.1" 200 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "GET /admin/export?format=csv;+touch+/tmp/medbook_cmdi_1797859480 HTTP/1.1" 403 -
+127.0.0.1 - - [21/Dec/2026 13:24:40] "GET /prefs HTTP/1.1" 200 -

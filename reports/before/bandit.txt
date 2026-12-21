@@ -1,0 +1,123 @@
+Run started:2026-12-21 13:18:22.826784+00:00
+
+Test results:
+>> Issue: [B324:hashlib] Use of weak MD5 hash for security. Consider usedforsecurity=False
+   Severity: High   Confidence: High
+   CWE: CWE-327 (https://cwe.mitre.org/data/definitions/327.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b324_hashlib.html
+   Location: app/db.py:22:11
+21	def weak_hash(password: str) -> str:
+22	    return hashlib.md5(password.encode("utf-8")).hexdigest()
+23	
+
+--------------------------------------------------
+>> Issue: [B403:blacklist] Consider possible security implications associated with pickle module.
+   Severity: Low   Confidence: High
+   CWE: CWE-502 (https://cwe.mitre.org/data/definitions/502.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b403-import-pickle
+   Location: app/main.py:10:0
+9	import os
+10	import pickle
+11	import base64
+
+--------------------------------------------------
+>> Issue: [B404:blacklist] Consider possible security implications associated with the subprocess module.
+   Severity: Low   Confidence: High
+   CWE: CWE-78 (https://cwe.mitre.org/data/definitions/78.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_imports.html#b404-import-subprocess
+   Location: app/main.py:12:0
+11	import base64
+12	import subprocess
+13	import datetime
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'medbook-super-secret-key-2026'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: app/main.py:23:13
+22	# [VULN-08] CWE-798: секрети зашиті у код (їх виявляє сканер секретів gitleaks).
+23	SECRET_KEY = "medbook-super-secret-key-2026"  # ТЕСТОВИЙ КЛЮЧ — не використовувати поза стендом
+24	BACKUP_API_TOKEN = "ghp_examplea1b2c3d4e5f6g7h8i9j0K1L2M3N4O5P6"  # ТЕСТОВИЙ КЛЮЧ
+
+--------------------------------------------------
+>> Issue: [B105:hardcoded_password_string] Possible hardcoded password: 'ghp_examplea1b2c3d4e5f6g7h8i9j0K1L2M3N4O5P6'
+   Severity: Low   Confidence: Medium
+   CWE: CWE-259 (https://cwe.mitre.org/data/definitions/259.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b105_hardcoded_password_string.html
+   Location: app/main.py:24:19
+23	SECRET_KEY = "medbook-super-secret-key-2026"  # ТЕСТОВИЙ КЛЮЧ — не використовувати поза стендом
+24	BACKUP_API_TOKEN = "ghp_examplea1b2c3d4e5f6g7h8i9j0K1L2M3N4O5P6"  # ТЕСТОВИЙ КЛЮЧ
+25	
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: app/main.py:68:16
+67	            query = (
+68	                "SELECT * FROM patients WHERE username = '%s' AND password = '%s'"
+69	                % (username, db.weak_hash(password))
+70	            )
+
+--------------------------------------------------
+>> Issue: [B608:hardcoded_sql_expressions] Possible SQL injection vector through string-based query construction.
+   Severity: Medium   Confidence: Low
+   CWE: CWE-89 (https://cwe.mitre.org/data/definitions/89.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b608_hardcoded_sql_expressions.html
+   Location: app/main.py:96:12
+95	        sql = (
+96	            "SELECT * FROM doctors WHERE full_name LIKE '%%%s%%' "
+97	            "OR speciality LIKE '%%%s%%'" % (q, q)
+98	        )
+
+--------------------------------------------------
+>> Issue: [B301:blacklist] Pickle and modules that wrap it can be unsafe when used to deserialize untrusted data, possible security issue.
+   Severity: Medium   Confidence: High
+   CWE: CWE-502 (https://cwe.mitre.org/data/definitions/502.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b301-pickle
+   Location: app/main.py:181:24
+180	            try:
+181	                prefs = pickle.loads(base64.b64decode(raw))
+182	            except Exception:
+
+--------------------------------------------------
+>> Issue: [B110:try_except_pass] Try, Except, Pass detected.
+   Severity: Low   Confidence: High
+   CWE: CWE-703 (https://cwe.mitre.org/data/definitions/703.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b110_try_except_pass.html
+   Location: app/main.py:182:12
+181	                prefs = pickle.loads(base64.b64decode(raw))
+182	            except Exception:
+183	                pass
+184	        resp = make_response(
+
+--------------------------------------------------
+>> Issue: [B201:flask_debug_true] A Flask app appears to be run with debug=True, which exposes the Werkzeug debugger and allows the execution of arbitrary code.
+   Severity: High   Confidence: Medium
+   CWE: CWE-94 (https://cwe.mitre.org/data/definitions/94.html)
+   More Info: https://bandit.readthedocs.io/en/1.9.4/plugins/b201_flask_debug_true.html
+   Location: app/main.py:211:4
+210	    # [VULN-10] CWE-489: debug=True у боєздатному запуску (інтерактивна консоль).
+211	    create_app().run(host="127.0.0.1", port=8080, debug=True)
+
+--------------------------------------------------
+
+Code scanned:
+	Total lines of code: 259
+	Total lines skipped (#nosec): 1
+	Total potential issues skipped due to specifically being disabled (e.g., #nosec BXXX): 0
+
+Run metrics:
+	Total issues (by severity):
+		Undefined: 0
+		Low: 5
+		Medium: 3
+		High: 2
+	Total issues (by confidence):
+		Undefined: 0
+		Low: 2
+		Medium: 3
+		High: 5
+Files skipped (0):

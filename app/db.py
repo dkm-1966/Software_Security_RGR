@@ -6,9 +6,14 @@
 """
 import os
 import sqlite3
-import hashlib
+
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError, InvalidHashError
 
 DB_PATH = os.environ.get("MEDBOOK_DB", os.path.join(os.path.dirname(__file__), "medbook.db"))
+
+# [FIX VULN-07] CWE-916/CWE-327: Argon2id замість MD5 (сіль і параметри всередині хешу).
+_ph = PasswordHasher()
 
 
 def get_conn():
@@ -17,9 +22,15 @@ def get_conn():
     return conn
 
 
-# [VULN-07] CWE-916/CWE-327: пароль хешується MD5 без солі.
-def weak_hash(password: str) -> str:
-    return hashlib.md5(password.encode("utf-8")).hexdigest()
+def hash_password(password: str) -> str:
+    return _ph.hash(password)
+
+
+def verify_password(stored_hash: str, password: str) -> bool:
+    try:
+        return _ph.verify(stored_hash, password)
+    except (VerifyMismatchError, InvalidHashError):
+        return False
 
 
 SCHEMA = """
@@ -60,9 +71,9 @@ def init_db(seed: bool = True):
     cur = conn.execute("SELECT COUNT(*) AS n FROM patients")
     if seed and cur.fetchone()["n"] == 0:
         patients = [
-            ("admin", weak_hash("Adm1n!pass"), "Адміністратор системи", "admin"),
-            ("olena", weak_hash("qwerty123"), "Олена Петренко", "patient"),
-            ("ihor", weak_hash("hunter2!!"), "Ігор Коваль", "patient"),
+            ("admin", hash_password("Adm1n!pass"), "Адміністратор системи", "admin"),
+            ("olena", hash_password("qwerty123"), "Олена Петренко", "patient"),
+            ("ihor", hash_password("hunter2!!"), "Ігор Коваль", "patient"),
         ]
         conn.executemany(
             "INSERT INTO patients(username,password,full_name,role) VALUES(?,?,?,?)",

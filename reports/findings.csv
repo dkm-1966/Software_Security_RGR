@@ -1,0 +1,40 @@
+tool,rule,severity,file,line,verdict,vuln_id,cwe,message,triage
+bandit,B324,HIGH,app/db.py,22,TP,VULN-07,CWE-327/916,Use of weak MD5 hash for security. Consider usedforsecurity=False,MD5 без солі для паролів — реальна слабкість.
+bandit,B403,LOW,app/main.py,10,INFO,VULN-05,CWE-502,Consider possible security implications associated with pickle module.,Імпорт pickle — лише вказівник; експлуатовним є pickle.loads нижче.
+bandit,B404,LOW,app/main.py,12,INFO,VULN-04,CWE-78,Consider possible security implications associated with the subprocess module.,Імпорт subprocess — лише вказівник; небезпечним є виклик з shell=True.
+bandit,B105,LOW,app/main.py,23,TP,VULN-08,CWE-798,Possible hardcoded password: 'medbook-super-secret-key-2026',Захардкоджений SECRET_KEY — справжній секрет у коді.
+bandit,B105,LOW,app/main.py,24,TP,VULN-08,CWE-798,Possible hardcoded password: 'ghp_examplea1b2c3d4e5f6g7h8i9j0K1L2M3N4O5P6',Захардкоджений API-токен — справжній секрет у коді.
+bandit,B608,MEDIUM,app/main.py,68,TP,VULN-01,CWE-89,Possible SQL injection vector through string-based query construction.,SQL-запит входу будується форматуванням рядка — підтверджено PoC.
+bandit,B608,MEDIUM,app/main.py,96,TP,VULN-02a,CWE-89,Possible SQL injection vector through string-based query construction.,SQL-запит пошуку будується форматуванням рядка — підтверджено PoC.
+bandit,B301,MEDIUM,app/main.py,181,TP,VULN-05,CWE-502,"Pickle and modules that wrap it can be unsafe when used to deserialize untrusted data, pos","pickle.loads з cookie — RCE, підтверджено PoC."
+bandit,B110,LOW,app/main.py,182,FP,,,"Try, Except, Pass detected.","try/except/pass — дефект якості коду, не вразливість; свідомий відкат."
+bandit,B201,HIGH,app/main.py,211,TP,VULN-10,CWE-489,"A Flask app appears to be run with debug=True, which exposes the Werkzeug debugger and all",Flask debug=True у шляху запуску — інтерактивна консоль Werkzeug.
+semgrep,insecure-hash-algorithm-md5,WARNING,app/db.py,22,TP,VULN-07,CWE-327,Detected MD5 hash algorithm which is considered insecure. MD5 is not collision resistant a,Дублює B324.
+semgrep,medbook-weak-hash,WARNING,app/db.py,22,TP,VULN-07,CWE-916,MD5/SHA-1 для паролів (CWE-916). Використайте Argon2id/bcrypt.,Власне правило; дублює B324.
+semgrep,md5-used-as-password,WARNING,app/db.py,22,TP,VULN-07,CWE-916,It looks like MD5 is used as a password hash. MD5 is not considered a secure password hash,Дублює B324.
+semgrep,sql-injection-db-cursor-execute,WARNING,app/main.py,63,TP,VULN-01,CWE-89,User-controlled data from a request is passed to 'execute()'. This could lead to a SQL inj,Вхід у текст запиту.
+semgrep,tainted-sql-string,ERROR,app/main.py,67,TP,VULN-01,CWE-89,Detected user input used to manually construct a SQL string. This is usually bad practice ,Taint від request.form у SQL.
+semgrep,sql-injection-db-cursor-execute,WARNING,app/main.py,92,TP,VULN-02a,CWE-89,User-controlled data from a request is passed to 'execute()'. This could lead to a SQL inj,Вхід у текст запиту.
+semgrep,tainted-sql-string,ERROR,app/main.py,95,TP,VULN-02a,CWE-89,Detected user input used to manually construct a SQL string. This is usually bad practice ,Taint від request.args у SQL.
+semgrep,raw-html-format,WARNING,app/main.py,105,TP,VULN-02b,CWE-79,Detected user input flowing into a manually constructed HTML string. You may be accidental,"render_template_string зі вставленим q — відбите XSS/SSTI, підтверджено PoC."
+semgrep,raw-html-format,WARNING,app/main.py,105,TP,VULN-02b,CWE-79,Detected user input flowing into a manually constructed HTML string. You may be accidental,"render_template_string зі вставленим q — відбите XSS/SSTI, підтверджено PoC."
+semgrep,medbook-pickle-loads,ERROR,app/main.py,181,TP,VULN-05,CWE-502,pickle.loads з недовірених даних (CWE-502) — дозволяє RCE.,Власне правило; дублює B301.
+semgrep,subprocess-injection,ERROR,app/main.py,197,TP,VULN-04,CWE-78,Detected user input entering a `subprocess` call unsafely. This could result in a command ,shell=True з вводом.
+semgrep,medbook-subprocess-shell-true,ERROR,app/main.py,197,TP,VULN-04,CWE-78,subprocess із shell=True та інтерпольованим вводом (CWE-78).,Власне правило.
+semgrep,dangerous-subprocess-use,ERROR,app/main.py,197,TP,VULN-04,CWE-78,Detected subprocess function 'check_output' with user controlled data. A malicious actor c,Дублює.
+semgrep,subprocess-shell-true,ERROR,app/main.py,197,TP,VULN-04,CWE-78,Found 'subprocess' function 'check_output' with 'shell=True'. This is dangerous because th,Дублює.
+semgrep,directly-returned-format-string,WARNING,app/main.py,198,TP,VULN-04,CWE-79,Detected Flask route directly returning a formatted string. This is subject to cross-site ,Вивід команди повертається у HTML без екранування.
+semgrep,raw-html-format,WARNING,app/main.py,198,TP,VULN-04,CWE-79,Detected user input flowing into a manually constructed HTML string. You may be accidental,Неекранований вивід.
+semgrep,raw-html-format,WARNING,app/main.py,198,TP,VULN-04,CWE-79,Detected user input flowing into a manually constructed HTML string. You may be accidental,Неекранований вивід.
+semgrep,raw-html-format,WARNING,app/main.py,203,TP,VULN-09,CWE-94,Detected user input flowing into a manually constructed HTML string. You may be accidental,render_template_string з request.path у 404 — SSTI.
+semgrep,raw-html-format,WARNING,app/main.py,203,TP,VULN-09,CWE-94,Detected user input flowing into a manually constructed HTML string. You may be accidental,render_template_string з request.path у 404 — SSTI.
+semgrep,debug-enabled,WARNING,app/main.py,211,TP,VULN-10,CWE-489,Detected Flask app with debug=True. Do not deploy to production with this flag enabled as ,debug=True.
+semgrep,medbook-flask-debug-true,WARNING,app/main.py,211,TP,VULN-10,CWE-489,Flask debug=True (CWE-489) — інтерактивна консоль у рантаймі.,Власне правило; дублює.
+pip-audit,flask,HIGH,tools/audit_target.txt,0,TP,,,"flask==0.12.2: 8 CVE (PYSEC-2019-179, PYSEC-2018-66, PYSEC-2019-179…)",Автоматичний вердикт.
+pip-audit,werkzeug,HIGH,tools/audit_target.txt,0,TP,,,"werkzeug==0.14.1: 21 CVE (PYSEC-2019-140, PYSEC-2019-140, PYSEC-2022-203…)",Автоматичний вердикт.
+pip-audit,jinja2,HIGH,tools/audit_target.txt,0,TP,,,"jinja2==2.9.6: 12 CVE (PYSEC-2021-66, PYSEC-2019-217, PYSEC-2019-217…)",Автоматичний вердикт.
+pip-audit,pyyaml,HIGH,tools/audit_target.txt,0,TP,,,"pyyaml==3.12: 4 CVE (PYSEC-2018-49, PYSEC-2021-142, PYSEC-2018-49…)",Автоматичний вердикт.
+pip-audit,requests,HIGH,tools/audit_target.txt,0,TP,,,"requests==2.18.4: 10 CVE (PYSEC-2018-28, PYSEC-2018-28, PYSEC-2023-74…)",Автоматичний вердикт.
+pip-audit,urllib3,HIGH,tools/audit_target.txt,0,TP,,,"urllib3==1.21.1: 21 CVE (PYSEC-2018-32, PYSEC-2019-133, PYSEC-2019-132…)",Автоматичний вердикт.
+pip-audit,cryptography,HIGH,tools/audit_target.txt,0,TP,,,"cryptography==2.3: 20 CVE (PYSEC-2021-62, PYSEC-2021-62, PYSEC-2023-11…)",Автоматичний вердикт.
+gitleaks,github-pat,HIGH,app/main.py,24,TP,VULN-08,,Секрет у коді: github-pat,Автоматичний вердикт.
